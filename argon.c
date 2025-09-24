@@ -29,6 +29,8 @@ enum editorKey {
 	ARROW_RIGHT,
 	ARROW_UP,
 	ARROW_DOWN,
+	CTRL_ARROW_LEFT,
+	CTRL_ARROW_RIGHT,
 	DEL_KEY,
 	HOME_KEY,
 	END_KEY,
@@ -116,6 +118,13 @@ struct editorSyntax HLDB[] = {
 void editorSetStatusMessage(const char *fmt, ...);
 void editorRefreshScreen();
 char *editorPrompt(char *prompt, void (*callback)(char *, int));
+void editorMoveCursor(int key);
+void editorInsertNewline();
+void editorSave();
+void editorFind();
+void editorDelChar();
+void editorInsertChar(int c);
+void editorRowDelChar(erow *row, int at);
 
 /*** terminal ***/
 void die(const char *s){
@@ -154,7 +163,7 @@ int editorReadKey(){
 	}
 
 	if (c == '\x1b') {
-		char seq[3];
+		char seq[5];
 		
 		if (read(STDIN_FILENO, &seq[0], 1) != 1) return '\x1b';
 		if (read(STDIN_FILENO, &seq[1], 1) != 1) return '\x1b';
@@ -173,7 +182,18 @@ int editorReadKey(){
 						case '8': return END_KEY;
 					}
 				}
-			} 
+				else if (seq[2] == ';') {
+					if (read(STDIN_FILENO, &seq[3], 1) != 1) return '\x1b';
+					if (read(STDIN_FILENO, &seq[4], 1) != 1) return '\x1b';
+					
+					if (seq[3] == '5') {
+						switch (seq[4]) {
+							case 'C': return CTRL_ARROW_RIGHT;
+							case 'D': return CTRL_ARROW_LEFT;
+						}
+					}
+				}
+			}
 			else {
 				switch (seq[1]) {
 					case 'A': return ARROW_UP;
@@ -449,6 +469,34 @@ void editorProcessKeypress(){
 				else if (c == PAGE_DOWN) {
 					E.cy = E.rowoff + E.screenrows - 1;
 					if (E.cy > E.numrows) E.cy = E.numrows;
+				}
+			}
+			break;
+		
+		case CTRL_ARROW_LEFT:
+			{
+				if (E.cy < E.numrows) {
+					if (E.cx > 0) E.cx--;
+					while (E.cx > 0 && is_separator(E.row[E.cy].chars[E.cx])) {
+						E.cx--;
+					}
+					while (E.cx > 0 && !is_separator(E.row[E.cy].chars[E.cx - 1])) {
+						E.cx--;
+					}
+				}
+			}
+			break;
+
+		case CTRL_ARROW_RIGHT:
+			{
+				erow *row = (E.cy >= E.numrows) ? NULL : &E.row[E.cy];
+				if (row) {
+					while (E.cx < row->size && !is_separator(row->chars[E.cx])) {
+						E.cx++;
+					}
+					while (E.cx < row->size && is_separator(row->chars[E.cx])) {
+						E.cx++;
+					}
 				}
 			}
 			break;
